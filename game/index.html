@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>When the Mountain Calls — an ASCII Roguelike</title>
+<style>
+  :root {
+    --bg: #0b0e14; --panel: #12161f; --panel2: #171c26; --ink: #d7dce6;
+    --dim: #8a93a6; --gold: #ffd75e; --red: #ff6b6b; --green: #7ee08a;
+    --cyan: #7ee8fa; --line: #232936;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "DejaVu Sans Mono", "Noto Sans Mono", Consolas, monospace;
+    display: flex; flex-direction: column; align-items: center;
+    min-height: 100vh; padding: 10px;
+  }
+  header { width: 100%; max-width: 1280px; display: flex; justify-content: space-between; align-items: baseline; }
+  header h1 { font-size: 20px; margin: 4px 0; letter-spacing: 2px; color: var(--gold); }
+  header .sub { color: var(--dim); font-size: 12px; }
+  main { display: flex; gap: 12px; width: 100%; max-width: 1280px; align-items: flex-start; }
+  #stage { position: relative; flex: 0 0 auto; }
+  canvas#game { background: #05070c; border: 1px solid var(--line); border-radius: 6px; display: block; }
+  canvas#game.hurt { box-shadow: 0 0 0 2px var(--red) inset, 0 0 24px rgba(255,107,107,.35); }
+  aside { flex: 1 1 auto; min-width: 260px; display: flex; flex-direction: column; gap: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+  .card h2 { font-size: 12px; margin: 0 0 8px; color: var(--dim); letter-spacing: 2px; text-transform: uppercase; }
+  #region-line { font-size: 16px; color: var(--ink); }
+  #region-line .alt { color: var(--cyan); }
+  .bar { height: 14px; background: #0a0d13; border: 1px solid var(--line); border-radius: 3px; position: relative; margin: 4px 0 8px; }
+  .bar > div { height: 100%; border-radius: 2px; transition: width .15s; }
+  .bar span { position: absolute; inset: 0; font-size: 11px; text-align: center; line-height: 14px; color: #fff; text-shadow: 0 1px 2px #000; }
+  #hp-fill { background: linear-gradient(90deg, #b03a3a, #e05a4e); }
+  #stam-fill { background: linear-gradient(90deg, #2e7d4f, #57c785); }
+  #objective { color: var(--gold); font-size: 13px; line-height: 1.5; }
+  #wind-line { color: var(--cyan); font-size: 12px; min-height: 16px; }
+  ul.gear { list-style: none; margin: 0; padding: 0; font-size: 13px; line-height: 1.7; }
+  ul.gear li { color: #4a5264; }
+  ul.gear li.have { color: var(--ink); }
+  ul.gear li.have b { color: var(--gold); }
+  #pack { font-size: 13px; line-height: 1.7; }
+  #pack b { color: var(--gold); }
+  #log { font-size: 12.5px; line-height: 1.55; height: 168px; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+  #log div { white-space: pre-wrap; }
+  #log div:last-child { color: #fff; }
+  #log div.warn { color: var(--red); }
+  #log div.good { color: var(--green); }
+  #minimap { display: block; margin: 0 auto; background: #05070c; border: 1px solid var(--line); border-radius: 4px; }
+  .controls { font-size: 12px; color: var(--dim); line-height: 1.7; }
+  .controls b { color: var(--ink); }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  button {
+    background: var(--panel2); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 4px; padding: 6px 10px; font: inherit; font-size: 12.5px; cursor: pointer;
+  }
+  button:hover { border-color: var(--gold); color: var(--gold); }
+  button:disabled { opacity: .4; cursor: default; }
+  .overlay {
+    position: absolute; inset: 0; background: rgba(5,7,12,.94); border-radius: 6px;
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 20px; z-index: 5;
+  }
+  .overlay.show { display: flex; }
+  .overlay pre.art { color: var(--cyan); font-size: 13px; line-height: 1.25; margin: 0 0 10px; }
+  .overlay h2 { color: var(--gold); letter-spacing: 3px; margin: 6px 0; font-size: 22px; }
+  .overlay p { max-width: 560px; line-height: 1.6; font-size: 13.5px; color: var(--ink); }
+  .overlay .dim { color: var(--dim); font-size: 12.5px; }
+  .seedrow { display: flex; gap: 8px; align-items: center; margin: 12px 0; flex-wrap: wrap; justify-content: center; }
+  input#seed {
+    background: #0a0d13; color: var(--gold); border: 1px solid var(--line); border-radius: 4px;
+    padding: 7px 10px; font: inherit; font-size: 14px; width: 200px; text-align: center; letter-spacing: 1px;
+  }
+  #quest-preview { color: var(--cyan); font-size: 13px; min-height: 20px; }
+  .help-grid { text-align: left; font-size: 12.5px; line-height: 1.65; max-width: 620px; overflow-y: auto; max-height: 70%; }
+  .help-grid b { color: var(--gold); }
+  .help-grid h3 { color: var(--cyan); margin: 12px 0 4px; font-size: 13px; letter-spacing: 1px; }
+  #mode-line { color: var(--gold); font-size: 13px; min-height: 18px; text-align: center; margin-top: 6px; }
+  footer { color: var(--dim); font-size: 11.5px; margin-top: 8px; max-width: 1280px; width: 100%; text-align: center; }
+  @media (max-width: 1080px) { main { flex-direction: column; align-items: center; } aside { width: 100%; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>WHEN THE MOUNTAIN CALLS</h1>
+  <div class="sub">an ASCII roguelike · nine regions · one @ · death ends the run</div>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="game" width="920" height="504"></canvas>
+    <div id="mode-line"></div>
+
+    <div class="overlay show" id="title-screen">
+      <pre class="art">        /\
+       /  \        *
+      / /\ \   *
+     / /  \ \      /\
+    /_/____\_\    /  \
+   /  /\  /\  \  / /\ \
+  /__/  \/  \__\/_/  \_\
+     @  ~  ~  ~  ~</pre>
+      <h2>WHEN THE MOUNTAIN CALLS</h2>
+      <p>Cross a seeded mountain pass of <b>nine regions</b>, one keyboard turn at a time.
+      Each seed sets one quest: recover a <b>relic</b>, break a <b>curse</b>, or drive out a <b>beast</b>.
+      The gear you find opens the way — and the pass changes behind you for the walk home.</p>
+      <div class="seedrow">
+        <label for="seed">Seed</label>
+        <input id="seed" value="ALPINE" maxlength="24" spellcheck="false">
+        <button id="seed-random" type="button">Random seed</button>
+      </div>
+      <div id="quest-preview"></div>
+      <div class="seedrow">
+        <button id="begin" type="button">Begin the climb (Enter)</button>
+        <button id="title-help" type="button">How to play (?)</button>
+      </div>
+      <p class="dim">Move with arrow keys / WASD / HJKL + diagonals. Bump monsters to fight. Every monster telegraphs its worst move — sidestep it.</p>
+    </div>
+
+    <div class="overlay" id="help-screen">
+      <h2>HOW TO PLAY</h2>
+      <div class="help-grid">
+        <h3>THE CLIMB</h3>
+        You are <b>@</b>. Read the trail stone (<b>?</b>) at Base Camp: its clue is always true.
+        Find the gear, settle the quest at the Summit Shrine (<b>A</b>), then walk home to the
+        Base Camp shrine (<b>H</b>). When the quest is settled the storm breaks: a pass avalanches,
+        the lake ice thins, wolves hunt the low trails. Death ends the run.
+        <h3>KEYS</h3>
+        <b>Arrows / WASD / HJKL</b> move (diagonals: QEZC, numpad; or click a neighbouring cell) · bump a monster to attack<br>
+        <b>.</b> or <b>Space</b> wait (rest beside a fire <b>F</b> to heal) · <b>T</b> throw stone, then a direction<br>
+        <b>F</b> lantern flare (needs lantern) · <b>G</b> rope snare, then a direction (needs rope)<br>
+        <b>P</b> drink potion · <b>U</b> use (read stone, work the shrine) · <b>?</b> help · <b>R</b> restart (twice)
+        <h3>GEAR OPENS THE WAY</h3>
+        <b>K crampons</b> — ice and the steep Icefall stop sliding you. <b>L lantern</b> — light for the Old Mine;
+        wraiths keep back, and F flares. <b>R rope</b> — cross chasms at anchor posts (<b>+</b>); G snares.
+        <b>S silver blade</b> — +2 damage, +3 more vs wraiths and the Beast. <b>U sun charm</b> — breaks the curse.
+        <h3>FIELD GUIDE (every beast telegraphs)</h3>
+        <b>w wolf</b> — fast, packs make hits hurt more. <b>r ram</b> — aims (!), then charges: sidestep and it crashes, stunned.
+        <b>Y yeti</b> — raises its arms, then slams with knockback: step away, or let it shove you somewhere worse.
+        <b>c crow</b> — steals a potion and flees: chase it or stone it. <b>W wraith</b> — phases through rock; lantern light holds it off.
+        <b>s spitter</b> — marks your feet (x), then spits poison: move. <b>z cave bear</b> — asleep until you blunder close or make noise;
+        a sleeping bear takes +3 damage. <b>B the Beast</b> — charges, roars wolves in, enrages when hurt.
+        <h3>TERRAIN IS A WEAPON</h3>
+        <b>~ ice</b> slides everyone (monsters too). <b>, scree</b> and <b>= water</b> cost double time.
+        <b>^ ridge</b> high ground: +1 damage dealt, −1 taken. <b>O boulders</b> push: crush monsters or bridge a chasm.
+        Wind on the ridge (and everywhere in the storm) shoves everything — it warns you one turn ahead.
+      </div>
+      <div class="seedrow"><button id="help-close" type="button">Back (Esc)</button></div>
+    </div>
+
+    <div class="overlay" id="end-screen">
+      <h2 id="end-title">YOU DIE</h2>
+      <p id="end-text"></p>
+      <p class="dim" id="end-stats"></p>
+      <div class="seedrow">
+        <button id="again-same" type="button">Climb again — same seed (R)</button>
+        <button id="again-new" type="button">New seed</button>
+      </div>
+    </div>
+  </div>
+
+  <aside>
+    <div class="card">
+      <h2>Where you stand</h2>
+      <div id="region-line">Base Camp <span class="alt">1500 m</span></div>
+      <div class="bar"><div id="hp-fill" style="width:100%"></div><span id="hp-text"></span></div>
+      <div class="bar"><div id="stam-fill" style="width:100%"></div><span id="stam-text"></span></div>
+      <div id="objective"></div>
+      <div id="wind-line"></div>
+    </div>
+    <div class="card">
+      <h2>The pass (3 × 3)</h2>
+      <canvas id="minimap" width="276" height="126"></canvas>
+    </div>
+    <div class="card">
+      <h2>Gear</h2>
+      <ul class="gear" id="gear-list"></ul>
+      <div id="pack"></div>
+      <div class="btns">
+        <button id="btn-throw" type="button">Throw (T)</button>
+        <button id="btn-flare" type="button">Flare (F)</button>
+        <button id="btn-snare" type="button">Snare (G)</button>
+        <button id="btn-potion" type="button">Potion (P)</button>
+        <button id="btn-use" type="button">Use (U)</button>
+        <button id="btn-wait" type="button">Wait (.)</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Trail log</h2>
+      <div id="log"></div>
+    </div>
+    <div class="card controls">
+      <b>Move</b> arrows/WASD/HJKL (+QEZC diagonals) · <b>bump</b> to fight · <b>.</b> wait/rest ·
+      <b>T</b> throw · <b>F</b> flare · <b>G</b> snare · <b>P</b> potion · <b>U</b> use · <b>?</b> help · <b>R</b> restart
+      <div id="score-line"></div>
+    </div>
+  </aside>
+</main>
+<footer>Original game. All art is ASCII drawn by the game itself — no external assets. Seed in the URL (?seed=…) shares a mountain.</footer>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
